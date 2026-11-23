@@ -203,8 +203,15 @@ public final class PlanValidator {
             return;
         }
         String name = text(op, "name");
-        if (name == null || name.trim().isEmpty()) {
-            errors.add(error(id, "Element \"name\" is required."));
+        if (name != null && !name.isEmpty() && isBlankName(name)) {
+            errors.add(error(id, "Element \"name\" is only spaces or invisible characters. "
+                    + (UNNAMED_TYPES.contains(modelType) ? "Leave \"name\" out: a " + modelType
+                            + " may be unnamed." : "Give it a visible name.")));
+            return;
+        }
+        if ((name == null || name.isEmpty()) && !UNNAMED_TYPES.contains(modelType)) {
+            errors.add(error(id, "Element \"name\" is required (only " + new java.util.TreeSet<>(UNNAMED_TYPES)
+                    + " may be left unnamed)."));
             return;
         }
         if (!optionalNumbers(op, "x", "y", "width", "height")) {
@@ -224,9 +231,10 @@ public final class PlanValidator {
         }
         symbols.put(id, "element");
         symbols.put(TYPE_KEY + id, modelType);
-        String summary = modelType + " '" + name.trim() + "' on diagram '" + diagram + "'"
+        String shown = name == null || name.isEmpty() ? "(unnamed)" : "'" + name.trim() + "'";
+        String summary = modelType + " " + shown + " on diagram '" + diagram + "'"
                 + (container == null ? "" : " inside '" + container + "'");
-        String undo = "remove '" + name.trim() + "' from its diagram and delete its model";
+        String undo = "remove " + shown + " from its diagram and delete its model";
         if (tiers.isVerifiedElement(modelType)) {
             plan.add(entry(id, "create_element", summary, undo));
         } else {
@@ -776,9 +784,15 @@ public final class PlanValidator {
             errors.add(error(id, "\"show_tags\" must be one of " + SHOW_TAGS.keySet() + "."));
             return;
         }
+        String labelProblem = labelProblem(op);
+        if (labelProblem != null) {
+            errors.add(error(id, labelProblem));
+            return;
+        }
         boolean any = false;
         for (String field : new String[] {"background", "foreground", "line_color", "line_weight",
-                "fill_color", "font_color", "font_size", "font_bold", "font_italic", "font_name", "show_tags"}) {
+                "fill_color", "font_color", "font_size", "font_bold", "font_italic", "font_name", "show_tags",
+                "label_visible", "label_position"}) {
             JsonElement value = op.get(field);
             if (value != null && !value.isJsonNull()) {
                 any = true;
@@ -788,12 +802,75 @@ public final class PlanValidator {
         if (!any) {
             errors.add(error(id,
                     "Style needs at least one of background/fill_color/foreground/line_color/"
-                            + "line_weight/font_color/font_size/font_bold/font_italic/font_name/show_tags."));
+                            + "line_weight/font_color/font_size/font_bold/font_italic/font_name/show_tags/"
+                            + "label_visible/label_position."));
             return;
         }
         symbols.put(id, "element");
         plan.add(entry(id, "style_element", "style element '" + element + "'",
-                "restore its previous colours, line and font"));
+                "restore its previous colours, line, font and label"));
+    }
+
+    /** Control nodes UML usually draws without a name (issue #2): create_element may omit "name". */
+    public static final Set<String> UNNAMED_TYPES = Set.of("InitialNode", "ActivityFinalNode",
+            "FlowFinalNode", "MergeNode", "DecisionNode", "ForkNode", "JoinNode");
+
+    /**
+     * True when a name shows nothing: only whitespace or invisible format
+     * characters such as the zero-width space once used to fake an unnamed
+     * merge node (issue #2).
+     */
+    public static boolean isBlankName(String name) {
+        if (name == null) {
+            return true;
+        }
+        for (int index = 0; index < name.length(); index++) {
+            char c = name.charAt(index);
+            if (!Character.isWhitespace(c) && !Character.isSpaceChar(c)
+                    && Character.getType(c) != Character.FORMAT) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** Where style_element's label_position can put a shape's name (issue #4). */
+    public static final java.util.Set<String> LABEL_SIDES =
+            java.util.Set.of("inside", "above", "below", "left", "right");
+
+    /** Why label_visible/label_position are malformed, or null when fine. */
+    static String labelProblem(JsonObject op) {
+        JsonElement visible = op.get("label_visible");
+        if (visible != null && !visible.isJsonNull()
+                && (!visible.isJsonPrimitive() || !visible.getAsJsonPrimitive().isBoolean())) {
+            return "\"label_visible\" must be a boolean.";
+        }
+        JsonElement position = op.get("label_position");
+        if (position == null || position.isJsonNull()) {
+            return null;
+        }
+        if (position.isJsonPrimitive() && LABEL_SIDES.contains(position.getAsString())) {
+            return null;
+        }
+        if (position.isJsonObject()) {
+            JsonObject box = position.getAsJsonObject();
+            boolean ok = isNumber(box.get("x")) && isNumber(box.get("y"));
+            for (String size : new String[] {"width", "height"}) {
+                JsonElement value = box.get(size);
+                if (value != null && !value.isJsonNull() && (!isNumber(value) || value.getAsDouble() <= 0)) {
+                    ok = false;
+                }
+            }
+            if (ok) {
+                return null;
+            }
+        }
+        return "\"label_position\" must be one of " + new java.util.TreeSet<>(LABEL_SIDES)
+                + " or a box {x, y, width?, height?} in diagram coordinates.";
+    }
+
+    private static boolean isNumber(JsonElement value) {
+        return value != null && value.isJsonPrimitive() && value.getAsJsonPrimitive().isNumber();
     }
 
     /**

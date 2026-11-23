@@ -74,6 +74,7 @@ public final class DiagramLinter {
         linter.containment();
         linter.spacing();
         linter.duplicateNames();
+        linter.invisibleNames();
         linter.numbering();
         linter.relationshipEnds();
         linter.documentation();
@@ -172,12 +173,33 @@ public final class DiagramLinter {
         }
     }
 
+    /**
+     * invisible_name (issue #2): a name made only of spaces or invisible
+     * characters, the old workaround for an unlabeled node. It still shows in
+     * reads and exports; control nodes can now be left unnamed instead.
+     */
+    private void invisibleNames() {
+        List<JsonObject> found = new ArrayList<>();
+        for (JsonObject node : nodes.values()) {
+            String nodeName = text(node, "name");
+            if (nodeName != null && !nodeName.isEmpty() && vpmcp.write.PlanValidator.isBlankName(nodeName)) {
+                found.add(node);
+            }
+        }
+        if (!found.isEmpty()) {
+            add("invisible_name", "info", found.size() + " element(s) are named with only spaces or "
+                    + "invisible characters.", "Recreate control nodes without a name, or hide the label with "
+                    + "style_element {label_visible: false}.", found.toArray(new JsonObject[0]));
+        }
+    }
+
     private void duplicateNames() {
         Map<String, List<JsonObject>> byKey = new TreeMap<>();
         for (JsonObject node : nodes.values()) {
             String type = text(node, "model_type");
             String nodeName = text(node, "name");
-            if (type == null || nodeName == null || nodeName.trim().isEmpty()) {
+            if (type == null || vpmcp.write.PlanValidator.isBlankName(nodeName)) {
+                // Unnamed control nodes (issue #2) are not duplicates of each other.
                 continue;
             }
             byKey.computeIfAbsent(type + "\u0000" + nodeName.trim().toLowerCase(), k -> new ArrayList<>())

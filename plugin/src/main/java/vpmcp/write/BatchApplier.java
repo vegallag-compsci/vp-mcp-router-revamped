@@ -144,10 +144,14 @@ public final class BatchApplier {
             List<Compensation> compensations) {
         IDiagramUIModel diagram = requireDiagram(state, op.get("diagram"));
         String modelType = op.get("model_type").getAsString();
-        String name = op.get("name").getAsString().trim();
+        JsonElement nameValue = op.get("name");
+        String name = nameValue == null || nameValue.isJsonNull() ? "" : nameValue.getAsString().trim();
+        boolean unnamed = name.isEmpty();
         IModelElement model = newElement(state.factory, modelType);
         unsyncTable(model);
-        model.setName(name);
+        if (!unnamed) {
+            model.setName(name);
+        }
         IDiagramElement first = state.diagrams.createDiagramElement(diagram, model);
         IModelElement placed = model;
         IDiagramElement view = first;
@@ -164,7 +168,7 @@ public final class BatchApplier {
                 placed = view.getModelElement();
             }
         }
-        if (!name.equals(placed.getName())) {
+        if (!unnamed && !name.equals(placed.getName())) {
             // Some types (DB tables) drop a pre-placement name; re-assert it.
             placed.setName(name);
         }
@@ -198,6 +202,7 @@ public final class BatchApplier {
         if (NAME_REDRAW_TYPES.contains(modelType)) {
             redrawName(placed, name);
         }
+        String labelNote = unnamed ? hideDefaultName(view, placed) : null;
         VpLog.info("APPLY create_element id=" + id + " vp_id=" + view.getId());
         // vp_id is the model id (the stable identity, matching create_raw);
         // view_id is what move/style/delete_element and add_member want.
@@ -210,7 +215,10 @@ public final class BatchApplier {
                 placedEntry.addProperty("container_note", containerNote);
             }
         }
-        if (!name.equals(placed.getName())) {
+        if (labelNote != null) {
+            placedEntry.addProperty("label_note", labelNote);
+        }
+        if (!unnamed && !name.equals(placed.getName())) {
             placedEntry.addProperty("name_warning",
                     "VP kept \"" + placed.getName() + "\" instead of \"" + name + "\"."
                             + duplicateNameHint(state.project, placed, name));
@@ -641,7 +649,14 @@ public final class BatchApplier {
         JsonElement name = op.get("name");
         if (name != null && !name.isJsonNull()) {
             String want = name.getAsString().trim();
-            model.setName(want);
+            if (want.equals(model.getName()) && NAME_REDRAW_TYPES.contains(model.getModelType())) {
+                // Same name on an action, lane or boundary: VP only draws a
+                // name that changes, so this redraws a blank label (issue #11).
+                redrawName(model, want);
+                entry.addProperty("label_note", "Renamed away and back so VP redraws the name.");
+            } else {
+                model.setName(want);
+            }
             if (!want.equals(model.getName())) {
                 entry.addProperty("name_warning",
                         "VP kept \"" + model.getName() + "\" instead of \"" + want + "\"."
@@ -1065,6 +1080,7 @@ public final class BatchApplier {
                 }
             }
         }
+        styleLabel(element, op, id, entry, compensations);
         JsonElement fillColor = op.get("fill_color");
         if (fillColor != null && !fillColor.isJsonNull()
                 && element instanceof IShapeUIModel) {
@@ -1126,6 +1142,98 @@ public final class BatchApplier {
         }
         VpLog.info("APPLY style_element id=" + id + " view=" + element.getId());
         return entry;
+    }
+
+    /**
+     * style_element's label_visible / label_position (issue #4): the shape's
+     * caption is shown or hidden, or its box moved beside the shape. The
+     * previous visibility and box are restored on compensation and revert.
+     */
+    private static void styleLabel(IDiagramElement element, JsonObject op, String id, JsonObject entry,
+            List<Compensation> compensations) {
+        JsonElement visible = op.get("label_visible");
+        JsonElement position = op.get("label_position");
+        boolean wantVisible = visible != null && !visible.isJsonNull();
+        boolean wantPosition = position != null && !position.isJsonNull();
+        if (!wantVisible && !wantPosition) {
+            return;
+        }
+        ICaptionUIModel caption = element.getCaptionUIModel();
+        if (caption == null) {
+            throw new IllegalStateException("This element has no label to style.");
+        }
+        boolean wasVisible = caption.isVisible();
+        int oldSide = caption.getSide();
+        int[] old = {caption.getX(), caption.getY(), caption.getWidth(), caption.getHeight()};
+        compensations.add(new Compensation(id, () -> {
+            caption.setSide(oldSide);
+            caption.setBounds(old[0], old[1], old[2], old[3]);
+            caption.setVisible(wasVisible);
+        }));
+        if (wantPosition) {
+            int[] box;
+            caption.setSide(position.isJsonObject() ? ICaptionUIModel.SIDE_FREEMOVE
+                    : LABEL_SIDE_CODES.get(position.getAsString()));
+            if (position.isJsonObject()) {
+                JsonObject wanted = position.getAsJsonObject();
+                box = new int[] {wanted.get("x").getAsInt(), wanted.get("y").getAsInt(),
+                        number(wanted, "width", Math.max(old[2], 1)), number(wanted, "height", Math.max(old[3], 1))};
+            } else {
+                com.vp.plugin.diagram.format.IElementFont font = element.getElementFont();
+                String family = font == null || font.getName() == null ? "Dialog" : font.getName();
+                int size = font == null || font.getSize() <= 0 ? 11 : font.getSize();
+                IModelElement model = element.getModelElement();
+                int textWidth = vpmcp.layout.TextMeasure.awt(family, size)
+                        .width(model == null ? "" : model.getName());
+                box = labelBoxFor(position.getAsString(), element.getX(), element.getY(),
+                        element.getWidth(), element.getHeight(), textWidth, size + 5);
+            }
+            caption.setBounds(box[0], box[1], box[2], box[3]);
+        }
+        if (wantVisible) {
+            caption.setVisible(visible.getAsBoolean());
+        }
+        entry.addProperty("label_visible", caption.isVisible());
+        JsonObject label = new JsonObject();
+        label.addProperty("x", caption.getX());
+        label.addProperty("y", caption.getY());
+        label.addProperty("width", caption.getWidth());
+        label.addProperty("height", caption.getHeight());
+        entry.add("label", label);
+    }
+
+    /** VP's caption side for each label_position word. */
+    private static final Map<String, Integer> LABEL_SIDE_CODES = Map.of(
+            "inside", ICaptionUIModel.SIDE_CENTER, "above", ICaptionUIModel.SIDE_NORTH,
+            "below", ICaptionUIModel.SIDE_SOUTH, "left", ICaptionUIModel.SIDE_WEST,
+            "right", ICaptionUIModel.SIDE_EAST);
+
+    /**
+     * A label box beside or inside a shape: the text's width plus padding,
+     * one line high, centred on the shape's middle along the other axis.
+     * Pure geometry. Sides: inside, above, below, left, right.
+     */
+    public static int[] labelBoxFor(String side, int x, int y, int width, int height, int textWidth,
+            int lineHeight) {
+        int boxWidth = Math.max(textWidth + 8, 16);
+        int boxHeight = Math.max(lineHeight, 1);
+        int centerX = x + width / 2;
+        int centerY = y + height / 2;
+        int gap = 4;
+        switch (side) {
+            case "above":
+                return new int[] {centerX - boxWidth / 2, y - boxHeight - gap, boxWidth, boxHeight};
+            case "below":
+                return new int[] {centerX - boxWidth / 2, y + height + gap, boxWidth, boxHeight};
+            case "left":
+                return new int[] {x - boxWidth - gap, centerY - boxHeight / 2, boxWidth, boxHeight};
+            case "right":
+                return new int[] {x + width + gap, centerY - boxHeight / 2, boxWidth, boxHeight};
+            case "inside":
+                return new int[] {centerX - boxWidth / 2, centerY - boxHeight / 2, boxWidth, boxHeight};
+            default:
+                throw new IllegalArgumentException("Unknown label side \"" + side + "\".");
+        }
     }
 
     /**
@@ -1657,6 +1765,25 @@ public final class BatchApplier {
         if (!name.equals(model.getName())) {
             model.setName(name);
         }
+    }
+
+    /**
+     * An unnamed control node (issue #2): when VP filled in a default name,
+     * its label is hidden so the node draws unlabeled. Returns a note for
+     * the applied entry, or null when there was nothing to hide.
+     */
+    static String hideDefaultName(IDiagramElement view, IModelElement model) {
+        String kept = model.getName();
+        if (PlanValidator.isBlankName(kept)) {
+            return null;
+        }
+        ICaptionUIModel caption = view.getCaptionUIModel();
+        if (caption == null) {
+            return "VP named it \"" + kept + "\" and it has no label to hide.";
+        }
+        caption.setVisible(false);
+        return caption.isVisible() ? "VP named it \"" + kept + "\" and kept the label visible."
+                : "VP named it \"" + kept + "\"; the label is hidden.";
     }
 
     /** Types whose fresh views get a zero-area caption only sometimes (issue #1). */

@@ -153,6 +153,44 @@ class FreshViewFixesTest {
         assertEquals("Lane A", model.getName());
     }
 
+    private static com.vp.plugin.diagram.IDiagramElement viewWithCaption(boolean[] visible) {
+        com.vp.plugin.diagram.ICaptionUIModel caption = (com.vp.plugin.diagram.ICaptionUIModel)
+                Proxy.newProxyInstance(getLoader(), new Class<?>[] {com.vp.plugin.diagram.ICaptionUIModel.class},
+                        (self, method, args) -> {
+                            switch (method.getName()) {
+                                case "isVisible": return visible[0];
+                                case "setVisible": visible[0] = (Boolean) args[0]; return null;
+                                default: throw new UnsupportedOperationException(method.getName());
+                            }
+                        });
+        return (com.vp.plugin.diagram.IDiagramElement) Proxy.newProxyInstance(getLoader(),
+                new Class<?>[] {com.vp.plugin.diagram.IDiagramElement.class}, (self, method, args) -> {
+                    if ("getCaptionUIModel".equals(method.getName())) {
+                        return caption;
+                    }
+                    throw new UnsupportedOperationException(method.getName());
+                });
+    }
+
+    @Test
+    void defaultNameVpFilledInIsHidden() {
+        boolean[] visible = {true};
+        String note = BatchApplier.hideDefaultName(viewWithCaption(visible),
+                namedModel("MergeNode1", new ArrayList<>(), java.util.Set.of()));
+
+        assertFalse(visible[0]);
+        assertTrue(note.contains("MergeNode1"));
+    }
+
+    @Test
+    void unnamedNodeVpLeftBlankIsNotTouched() {
+        boolean[] visible = {true};
+
+        assertNull(BatchApplier.hideDefaultName(viewWithCaption(visible),
+                namedModel("", new ArrayList<>(), java.util.Set.of())));
+        assertTrue(visible[0]);
+    }
+
     @Test
     void bentPathDroppedByVpIsPutBack() {
         Point[] wanted = {new Point(110, 130), new Point(180, 130), new Point(180, 300), new Point(250, 300)};

@@ -52,6 +52,15 @@
 
 ### Fixed
 
+- Control nodes (initial, final, merge, decision, fork, join) can be
+  created without a name; VP's default name is hidden. Invisible-only
+  names are refused, and lint flags them as `invisible_name` (ADR-0042,
+  issue #2).
+- `style_element` gains `label_visible` and `label_position` (inside,
+  above, below, left, right or a box), undoable (ADR-0042, issue #4).
+- Lint rule `label_not_drawn`: a named shape with a 0x0 label box. A
+  same-name `update_element` now redraws actions, lanes and boundaries
+  (ADR-0042, issue #11).
 - Actions, lanes and System boundaries made with `create_element` now
   draw their names straight away; before, they stayed blank until renamed
   (ADR-0041, issue #1).

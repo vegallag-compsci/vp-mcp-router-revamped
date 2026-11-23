@@ -27,7 +27,8 @@ public final class LayoutLinter {
     public static final Set<String> LAYOUT_RULES = Set.of(
             "overlap", "crowded", "outside_container", "off_grid", "inconsistent_size",
             "name_truncated", "name_wraps", "line_crossing", "line_through_shape", "label_overlap",
-            "label_misplaced", "misaligned", "uneven_spacing", "actor_wrong_side", "boundary_padding", "container_slack");
+            "label_misplaced", "misaligned", "uneven_spacing", "actor_wrong_side", "boundary_padding", "container_slack",
+            "label_not_drawn");
 
     private static final Set<String> CONTAINER_TYPES = Set.of("System", "Package", "ActivitySwimlane2");
     private static final Set<String> PART_SHAPES = Set.of("ActivityPartitionHeader", "ActivitySwimlane2Compartment");
@@ -67,6 +68,7 @@ public final class LayoutLinter {
         linter.names();
         linter.lines();
         linter.labels();
+        linter.labelsDrawn();
         linter.connectorLabels();
         linter.alignment();
         linter.actorSides();
@@ -241,6 +243,50 @@ public final class LayoutLinter {
                                 : "sits " + (int) mine + "px away from its line."),
                         "Move the label next to its own line (route_connector label).", edgeRef(edges.get(i)));
             }
+        }
+    }
+
+    /** Types whose names VP redraws after a same-name update_element (ADR-0041). */
+    private static final Set<String> REDRAW_TYPES = Set.of("ActivityAction", "ActivityPartition", "System");
+
+    /**
+     * label_not_drawn (issue #11): a shape with a visible name whose label box
+     * is 0x0 shows no text in VP. Hidden labels and blank names (unnamed
+     * control nodes) are exempt. VP can also leave a sized box blank
+     * (ADR-0041), which this rule cannot see.
+     */
+    private void labelsDrawn() {
+        for (JsonObject node : nodes.values()) {
+            String name = text(node, "name");
+            String type = text(node, "model_type");
+            if (type == null || DiagramLinter.bounds(node) == null
+                    || vpmcp.write.PlanValidator.isBlankName(name)) {
+                continue;
+            }
+            JsonElement visual = node.get("visual_properties");
+            JsonElement caption = visual != null && visual.isJsonObject()
+                    ? visual.getAsJsonObject().get("caption") : null;
+            if (caption == null || !caption.isJsonObject()) {
+                continue;
+            }
+            JsonObject c = caption.getAsJsonObject();
+            JsonElement visible = c.get("is_visible");
+            JsonElement bounds = c.get("bounds");
+            if (visible != null && visible.isJsonPrimitive() && !visible.getAsBoolean()
+                    || bounds == null || !bounds.isJsonObject()) {
+                continue;
+            }
+            JsonObject b = bounds.getAsJsonObject();
+            if (b.get("width").getAsInt() > 0 && b.get("height").getAsInt() > 0) {
+                continue;
+            }
+            String fix = REDRAW_TYPES.contains(type)
+                    ? "update_element {model: \"" + text(node, "model_id") + "\", name: \"" + name
+                            + "\"} redraws it (a same-name update renames away and back)."
+                    : "style_element {element: \"" + text(node, "id")
+                            + "\", label_position: \"inside\"} gives it a label box.";
+            add("label_not_drawn", "warning", "'" + name + "' (" + type + ") has a 0x0 label box, so VP draws "
+                    + "no name.", fix, node);
         }
     }
 

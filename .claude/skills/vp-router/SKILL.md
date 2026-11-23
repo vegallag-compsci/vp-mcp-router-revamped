@@ -84,6 +84,9 @@ Field notes:
   Use case specs go in the built-in tags (Preconditions, Post-conditions,
   Level, Complexity, Use Case Status, Author, Assumptions) when the user
   wants them in the model.
+- Leave `name` out for merge, initial, final, fork and join nodes; never
+  fake a blank name with invisible characters. If lint reports
+  `label_not_drawn`, apply its suggested op instead of renaming by hand.
 
 Relationship direction (probed against hand-drawn VP relationships):
 «include» goes `from` the including (base) use case `to` the included one.

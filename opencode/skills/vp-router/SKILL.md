@@ -98,3 +98,5 @@ deletions and `conflicts`, then confirm on approval. `vp_list_changes`
 lists what was changed.
 New elements go inside a boundary with `create_element.container`;
 `update_element.tagged_values` merges tags by name (null removes).
+Leave `name` out for merge, initial, final, fork and join nodes (never an
+invisible-character name); for `label_not_drawn` findings apply lint's op.
