@@ -52,6 +52,11 @@
 
 ### Fixed
 
+- Actions, lanes and System boundaries made with `create_element` now
+  draw their names straight away; before, they stayed blank until renamed
+  (ADR-0041, issue #1).
+- `connect` and `duplicate_diagram` re-apply a bent path when VP builds a
+  different one; `connect` reports how many `points` landed (ADR-0041).
 - Preview refuses connect endpoints VP rejects at apply (e.g. a use case
   as the target of RQTrace), including elements created earlier in the
   batch.

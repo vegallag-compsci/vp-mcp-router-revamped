@@ -173,12 +173,13 @@ public final class BatchApplier {
         int gw = number(op, "width", 80);
         int gh = number(op, "height", 40);
         view.setBounds(gx, gy, gw, gh);
-        if (modelType.equals("Actor")) {
-            int[] caption = actorCaptionBounds(gx, gy, gw, gh);
-            view.getCaptionUIModel().setBounds(caption[0], caption[1], caption[2], caption[3]);
-        } else if ("State2".equals(modelType) || "DecisionNode".equals(modelType)) {
-            int[] caption = insideCaptionBounds(gx, gy, gw, gh);
-            view.getCaptionUIModel().setBounds(caption[0], caption[1], caption[2], caption[3]);
+        ICaptionUIModel freshCaption = view.getCaptionUIModel();
+        if (freshCaption != null) {
+            int[] caption = freshCaptionBounds(modelType, gx, gy, gw, gh,
+                    freshCaption.getWidth(), freshCaption.getHeight());
+            if (caption != null) {
+                freshCaption.setBounds(caption[0], caption[1], caption[2], caption[3]);
+            }
         }
         state.views.put(id, view);
         state.models.put(id, placed);
@@ -193,6 +194,9 @@ public final class BatchApplier {
         JsonElement containerRef = op.get("container");
         if (containerRef != null && !containerRef.isJsonNull()) {
             containerNote = nestInContainer(state, containerRef, view, placed, gx, gy, gw, gh);
+        }
+        if (NAME_REDRAW_TYPES.contains(modelType)) {
+            redrawName(placed, name);
         }
         VpLog.info("APPLY create_element id=" + id + " vp_id=" + view.getId());
         // vp_id is the model id (the stable identity, matching create_raw);
@@ -337,15 +341,22 @@ public final class BatchApplier {
         if (op.has("name") && op.get("name").isJsonPrimitive()) {
             relModel.setName(op.get("name").getAsString());
         }
+        boolean rerouted = connector instanceof IConnectorUIModel
+                && enforcePath((IConnectorUIModel) connector, toPointArray(op.get("points")));
         pinMember(connector, op.get("from_member"), true);
         pinMember(connector, op.get("to_member"), false);
         state.views.put(id, connector);
         state.models.put(id, relModel);
         state.owners.put(connector.getId(), diagram);
         compensations.add(new Compensation(id, () -> deleteView(diagram, connector, relModel)));
-        VpLog.info("APPLY connect id=" + id + " vp_id=" + connector.getId());
+        VpLog.info("APPLY connect id=" + id + " vp_id=" + connector.getId()
+                + (rerouted ? " path=reapplied" : ""));
         JsonObject entry = appliedEntry(id, "relationship", relModel.getId(), relModel.getName());
         entry.addProperty("view_id", connector.getId());
+        if (op.has("points") && connector instanceof IConnectorUIModel) {
+            java.awt.Point[] landed = ((IConnectorUIModel) connector).getPoints();
+            entry.addProperty("points", landed == null ? 0 : landed.length);
+        }
         applyLinkEnds(relModel, op, entry);
         return entry;
     }
@@ -474,6 +485,7 @@ public final class BatchApplier {
                             state.diagrams.createConnector(copy, relModel, from, to, link.getPoints());
                     if (clone instanceof IConnectorUIModel) {
                         IConnectorUIModel cloneLink = (IConnectorUIModel) clone;
+                        enforcePath(cloneLink, link.getPoints());
                         if (link.getFromMemberId() != null) {
                             cloneLink.setFromMemberId(link.getFromMemberId());
                         }
@@ -1620,6 +1632,89 @@ public final class BatchApplier {
     /** Caption box centered inside a state/decision shape; pure geometry, no VP. */
     public static int[] insideCaptionBounds(int x, int y, int width, int height) {
         return new int[] {x + width / 2 - 40, y + height / 2 - 8, 80, 16};
+    }
+
+    /**
+     * Types whose fresh views draw no name until the name changes after the
+     * view exists (issue #1, live 2026-11-23: actions and System boundaries
+     * stayed blank in VP's own canvas with a sized, visible caption; a
+     * same-name rename did nothing, a rename away and back drew them).
+     */
+    private static final java.util.Set<String> NAME_REDRAW_TYPES =
+            java.util.Set.of("ActivityAction", "ActivityPartition", "System");
+
+    /**
+     * Renames away and back so VP draws the caption. Leaves the model alone
+     * when VP did not keep the wanted name in the first place (that case is
+     * reported as name_warning), and re-asserts it if the round trip slipped.
+     */
+    static void redrawName(IModelElement model, String name) {
+        if (name.isEmpty() || !name.equals(model.getName())) {
+            return;
+        }
+        model.setName(name + " ~");
+        model.setName(name);
+        if (!name.equals(model.getName())) {
+            model.setName(name);
+        }
+    }
+
+    /** Types whose fresh views get a zero-area caption only sometimes (issue #1). */
+    private static final java.util.Set<String> ZERO_CAPTION_TYPES =
+            java.util.Set.of("ActivityAction", "ActivityPartition");
+
+    /**
+     * The caption box a freshly placed shape needs so VP draws its name, or
+     * null to keep VP's own. VP gives some fresh shapes a 0x0 caption and then
+     * draws no name until a rename (ADR-0015 for actors, states and decisions;
+     * issue #1 for actions and lanes). Actors, states and decisions always get
+     * the box; actions and lanes only when VP left theirs empty. Pure geometry.
+     */
+    public static int[] freshCaptionBounds(String modelType, int x, int y, int width, int height,
+            int captionWidth, int captionHeight) {
+        if ("Actor".equals(modelType)) {
+            return actorCaptionBounds(x, y, width, height);
+        }
+        if ("State2".equals(modelType) || "DecisionNode".equals(modelType)) {
+            return insideCaptionBounds(x, y, width, height);
+        }
+        if (!ZERO_CAPTION_TYPES.contains(modelType) || (captionWidth > 0 && captionHeight > 0)) {
+            return null;
+        }
+        int inner = Math.max(1, width - 8);
+        if ("ActivityPartition".equals(modelType)) {
+            // A lane's name sits in its header band along the top edge.
+            return new int[] {x + 4, y + 2, inner, 18};
+        }
+        return new int[] {x + 4, y + Math.max(0, (height - 16) / 2), inner, 16};
+    }
+
+    /** True when two connector paths have the same points in the same order. */
+    public static boolean samePath(java.awt.Point[] actual, java.awt.Point[] wanted) {
+        int a = actual == null ? 0 : actual.length;
+        int b = wanted == null ? 0 : wanted.length;
+        if (a != b) {
+            return false;
+        }
+        for (int i = 0; i < a; i++) {
+            if (actual[i] == null || !actual[i].equals(wanted[i])) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
+     * Puts a requested path on a fresh connector when VP's createConnector
+     * built a different one (issue #3: bends ignored, while the same points
+     * via route_connector stick). Returns true when the path had to be set.
+     */
+    static boolean enforcePath(IConnectorUIModel connector, java.awt.Point[] wanted) {
+        if (wanted == null || wanted.length < 2 || samePath(connector.getPoints(), wanted)) {
+            return false;
+        }
+        setPoints(connector, wanted);
+        return true;
     }
 
     /** View-first shapes for types that refuse model-first placement. */

@@ -42,3 +42,4 @@
 | [0038](0038-style-profile-and-layout-lint.md) | Style profile, layout lint and layout score | accepted |
 | [0039](0039-use-case-strategy.md) | Use case layout strategy, vp_plan_layout and route_connector | accepted |
 | [0040](0040-requirement-modelling.md) | Requirement modelling: endpoint rules, IDs, tags, short results | accepted |
+| [0041](0041-fresh-view-names-and-paths.md) | Names on fresh views (rename round trip) and connect path guard | accepted |
