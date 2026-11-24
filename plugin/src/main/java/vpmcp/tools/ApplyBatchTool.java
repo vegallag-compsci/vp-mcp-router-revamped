@@ -150,7 +150,7 @@ public final class ApplyBatchTool implements McpTool {
             for (java.util.Map.Entry<String, JsonElement> field : entry.entrySet()) {
                 String key = field.getKey();
                 if (key.equals("id") || key.equals("kind") || key.equals("vp_id") || key.equals("view_id")
-                        || key.equals("user_id")
+                        || key.equals("user_id") || key.equals("from") || key.equals("to")
                         || key.contains("warning") || key.contains("note") || key.contains("error")) {
                     line.add(key, field.getValue());
                 }

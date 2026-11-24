@@ -100,3 +100,5 @@ New elements go inside a boundary with `create_element.container`;
 `update_element.tagged_values` merges tags by name (null removes).
 Leave `name` out for merge, initial, final, fork and join nodes (never an
 invisible-character name); for `label_not_drawn` findings apply lint's op.
+Re-file elements into packages with `move_model` (model ids); a new package
+comes from `create_raw` `createPackage` in the same batch, passed as a ref.

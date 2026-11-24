@@ -24,7 +24,7 @@ public final class PlanValidator {
             new HashSet<>(Arrays.asList("create_diagram", "create_element", "connect",
                     "duplicate_diagram", "add_member", "update_element", "update_member",
                     "style_element", "create_raw", "move_element", "route_connector", "show_element",
-                    "delete_model", "delete_diagram", "delete_element"));
+                    "move_model", "delete_model", "delete_diagram", "delete_element"));
 
     private static final Set<String> MULTIPLICITIES = new HashSet<>(Arrays.asList(
             "Unspecified", "0", "0..1", "0..*", "1", "1..*", "*"));
@@ -141,6 +141,9 @@ public final class PlanValidator {
                 break;
             case "show_element":
                 validateShowElement(project, op, id, symbols, plan, errors);
+                break;
+            case "move_model":
+                validateMoveModel(project, op, id, symbols, plan, errors);
                 break;
             case "delete_model":
                 validateDeleteModel(project, op, id, symbols, plan, errors);
@@ -1055,6 +1058,61 @@ public final class PlanValidator {
                         + (container == null ? "" : " inside '" + container + "' (view only; the model "
                                 + "keeps its owner)"),
                 "remove the view; the shared model is kept"));
+    }
+
+    /**
+     * move_model (re-filing in the model tree): a model element, with its
+     * children, or a diagram goes under another model element such as a
+     * package. Refuses moves into the element itself or its own subtree.
+     */
+    private static void validateMoveModel(IProject project, JsonObject op, String id,
+            Map<String, String> symbols, JsonArray plan, JsonArray errors) {
+        boolean hasModel = op.has("model") && !op.get("model").isJsonNull();
+        boolean hasDiagram = op.has("diagram") && !op.get("diagram").isJsonNull();
+        if (hasModel == hasDiagram) {
+            errors.add(error(id, "move_model takes exactly one of \"model\" (a model id or plan ref) or "
+                    + "\"diagram\" (a diagram id or plan ref)."));
+            return;
+        }
+        String moved = hasModel ? resolveModel(project, op.get("model"), symbols)
+                : resolveDiagram(project, op.get("diagram"), symbols);
+        if (moved == null) {
+            errors.add(error(id, hasModel ? "Unknown model; use a model id (vp_id), not a view id, or a plan ref."
+                    : "Unknown diagram reference; use an existing diagram id or a plan ref."));
+            return;
+        }
+        String parent = resolveModel(project, op.get("parent"), symbols);
+        if (parent == null) {
+            errors.add(error(id, "Unknown \"parent\": use the model id of a package (or other owner), or "
+                    + "the plan ref of a create_raw {factory_method: \"createPackage\"} op."));
+            return;
+        }
+        if (hasModel && project != null && op.get("model").isJsonPrimitive()
+                && op.get("parent").isJsonPrimitive() && insideItself(project, moved, parent)) {
+            errors.add(error(id, "Cannot move '" + moved + "' into itself or one of its own children."));
+            return;
+        }
+        symbols.put(id, "move");
+        plan.add(entry(id, "move_model", "move " + (hasModel ? "model" : "diagram") + " '" + moved
+                        + "' under '" + parent + "'" + (hasModel ? " (its children move with it)" : ""),
+                "move it back under its previous owner"));
+    }
+
+    /** True when {@code parent} is {@code moved} or lies under it in the model tree. */
+    static boolean insideItself(IProject project, String moved, String parent) {
+        IModelElement cursor;
+        try {
+            cursor = ModelLookup.byId(project, parent);
+        } catch (RuntimeException unknown) {
+            return false;
+        }
+        for (int depth = 0; cursor != null && depth < 1000; depth++) {
+            if (moved.equals(cursor.getId())) {
+                return true;
+            }
+            cursor = cursor.getParent();
+        }
+        return false;
     }
 
     private static void validateDeleteModel(IProject project, JsonObject op, String id,

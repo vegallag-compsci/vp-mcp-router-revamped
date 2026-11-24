@@ -87,6 +87,9 @@ Field notes:
 - Leave `name` out for merge, initial, final, fork and join nodes; never
   fake a blank name with invisible characters. If lint reports
   `label_not_drawn`, apply its suggested op instead of renaming by hand.
+- To re-file elements into packages, use `move_model` (model ids, not
+  view ids). Create a missing package with `create_raw` `createPackage`
+  in the same batch and pass it as a ref.
 
 Relationship direction (probed against hand-drawn VP relationships):
 «include» goes `from` the including (base) use case `to` the included one.

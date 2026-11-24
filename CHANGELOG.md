@@ -4,6 +4,10 @@
 
 ### Added
 
+- `move_model {id, model | diagram, parent}`: re-file a model element
+  (with its children) or a diagram under another package, like a drag in
+  the Model Explorer. Undoable, including back to the project root
+  (ADR-0043).
 - Change journal: every batch that changes the project gets a `batch_id`
   and a line in `<plugin dir>/journal/<project>.jsonl`. `vp_list_changes`
   lists them; `vp_revert_batch` (dry run, then `confirm: true`) undoes one

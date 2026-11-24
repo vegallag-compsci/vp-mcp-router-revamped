@@ -118,6 +118,8 @@ public final class BatchApplier {
                 return routeConnector(state, op, id, compensations);
             case "show_element":
                 return showElement(state, op, id, compensations);
+            case "move_model":
+                return moveModel(state, op, id, compensations);
             case "delete_model":
                 return deleteModel(state, op, id);
             case "delete_diagram":
@@ -1651,6 +1653,98 @@ public final class BatchApplier {
             }
         }
         throw new IllegalStateException("Model reference no longer resolves; re-run preview.");
+    }
+
+    /**
+     * Re-files a model element (with its children) or a diagram under another
+     * owner, as a drag in VP's Model Explorer does. The move is read back and
+     * refused when VP kept the old owner; compensation moves it back, to the
+     * project root when that is where it came from.
+     */
+    private static JsonObject moveModel(State state, JsonObject op, String id,
+            List<Compensation> compensations) {
+        IModelElement parent = requireModel(state, op.get("parent"));
+        JsonElement diagramRef = op.get("diagram");
+        if (diagramRef != null && !diagramRef.isJsonNull()) {
+            IDiagramUIModel diagram = requireDiagram(state, diagramRef);
+            IModelElement before = diagram.getParentModel();
+            parent.addSubDiagram(diagram);
+            compensations.add(new Compensation(id, () -> {
+                if (before != null) {
+                    before.addSubDiagram(diagram);
+                } else {
+                    diagramToRoot(state.project, diagram);
+                }
+            }));
+            IModelElement now = diagram.getParentModel();
+            if (now == null || !parent.getId().equals(now.getId())) {
+                throw new IllegalStateException("VP kept diagram '" + diagram.getName() + "' under "
+                        + ownerName(now) + " instead of '" + parent.getName() + "'.");
+            }
+            VpLog.info("APPLY move_model id=" + id + " diagram=" + diagram.getId() + " to=" + parent.getId());
+            JsonObject entry = appliedEntry(id, "move", diagram.getId(), diagram.getName());
+            entry.addProperty("from", ownerName(before));
+            entry.addProperty("to", parent.getName());
+            return entry;
+        }
+        IModelElement model = requireModel(state, op.get("model"));
+        IModelElement before = model.getParent();
+        parent.addChild(model);
+        compensations.add(new Compensation(id, () -> {
+            if (before != null) {
+                before.addChild(model);
+            } else {
+                moveToRoot(state.project, model);
+            }
+        }));
+        IModelElement now = model.getParent();
+        if (now == null || !parent.getId().equals(now.getId())) {
+            throw new IllegalStateException("VP kept '" + model.getName() + "' under " + ownerName(now)
+                    + " instead of '" + parent.getName() + "' (it may not allow a " + model.getModelType()
+                    + " inside a " + parent.getModelType() + ").");
+        }
+        VpLog.info("APPLY move_model id=" + id + " model=" + model.getId() + " to=" + parent.getId());
+        JsonObject entry = appliedEntry(id, "move", model.getId(), model.getName());
+        entry.addProperty("from", ownerName(before));
+        entry.addProperty("to", parent.getName());
+        entry.addProperty("children", model.childCount());
+        return entry;
+    }
+
+    private static String ownerName(IModelElement owner) {
+        return owner == null ? "the project root" : "'" + owner.getName() + "'";
+    }
+
+    /** A diagram back to the project root: detach it from its owner and check it stayed. */
+    static void diagramToRoot(IProject project, IDiagramUIModel diagram) {
+        IModelElement owner = diagram.getParentModel();
+        if (owner != null) {
+            owner.removeSubDiagram(diagram);
+        }
+        boolean kept = false;
+        IDiagramUIModel[] all = project.toDiagramArray();
+        for (IDiagramUIModel other : all == null ? new IDiagramUIModel[0] : all) {
+            kept |= other != null && diagram.getId().equals(other.getId());
+        }
+        if (diagram.getParentModel() != null || !kept) {
+            throw new IllegalStateException("Could not move diagram '" + diagram.getName()
+                    + "' back to the project root; drag it there in the Model Explorer.");
+        }
+    }
+
+    /**
+     * Back to the project root, which has no addChild: detach from the
+     * current owner and check that VP kept the element as a root model.
+     */
+    static void moveToRoot(IProject project, IModelElement model) {
+        IModelElement owner = model.getParent();
+        if (owner != null) {
+            owner.removeChild(model);
+        }
+        if (model.getParent() != null || project.getModelElementById(model.getId()) == null) {
+            throw new IllegalStateException("Could not move '" + model.getName()
+                    + "' back to the project root; drag it there in the Model Explorer.");
+        }
     }
 
     private static JsonObject deleteDiagram(State state, JsonObject op, String id) {
