@@ -8,7 +8,9 @@
     dist\vp-router-revamped-<version>.zip
       vp-router-revamped-<version>\
         router.jar, plugin.xml, schemas\, LICENSE, NOTICE.txt
+        install.cmd           (Windows: double-click; runs install-windows.ps1)
         install-windows.ps1   (release mode: no build needed)
+        GETTING-STARTED.md    (plain-language setup guide)
         install.sh            (Linux/macOS installer, --release mode)
         skills\vp-router\     (opencode skill)
         claude-skills\vp-router\ (Claude Code skill)
@@ -58,6 +60,8 @@ try {
     Copy-Item (Join-Path $repo 'plugin\target\router.jar') $out
     Copy-Item (Join-Path $repo 'plugin\src\main\resources\vp.router\plugin.xml') $out
     Copy-Item (Join-Path $repo 'scripts\install-windows.ps1') $out
+    Copy-Item (Join-Path $repo 'scripts\install.cmd') $out
+    Copy-Item (Join-Path $repo 'docs\GETTING-STARTED.md') $out
     Copy-Item (Join-Path $repo 'opencode\install.sh') $out
     Copy-Item -Recurse (Join-Path $repo 'schemas') (Join-Path $out 'schemas')
     Copy-Item -Recurse (Join-Path $repo 'opencode\skills\vp-router') (Join-Path $out 'skills\vp-router')

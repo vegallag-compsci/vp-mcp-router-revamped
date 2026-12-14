@@ -4,7 +4,7 @@ Quick paths (details below):
 
 | Platform | Command |
 |---|---|
-| Windows, from a release | unzip `vp-router-revamped-<v>.zip`, close VP, run `.\install-windows.ps1` |
+| Windows, from a release | unzip `vp-router-revamped-<v>.zip`, close VP, double-click `install.cmd` |
 | Windows, from a checkout | close VP, run `.\scripts\install-windows.ps1` (builds with Maven) |
 | Linux/macOS | `curl -fsSL https://raw.githubusercontent.com/vegallag-compsci/vp-mcp-router-revamped/main/install.sh \| bash` |
 
@@ -14,7 +14,9 @@ Quick paths (details below):
 release zips):
 
 - **Release mode** (run next to `router.jar` in an unpacked zip): installs
-  the prebuilt jar. No JDK or Maven needed.
+  the prebuilt jar. No JDK or Maven needed. Start it with `install.cmd`,
+  which runs the script with `-ExecutionPolicy Bypass` for that one run,
+  since Windows blocks scripts from downloaded zips by default.
 - **Source mode** (run from a checkout): `mvn package` first (unit tests
   included); `-SkipBuild` reuses `plugin\target\router.jar`.
 - Installs into `%APPDATA%\VisualParadigm\plugins\vp.router\`, keeping
@@ -26,8 +28,17 @@ release zips):
   your VP build's `lib\lib02.jar` into the installed copy, so the schema
   guard reports a match. Otherwise the shipped pack is used (a guard
   warning is harmless).
-- Options: `-VpHome`, `-PluginsDir`, `-SchemaVersion`, `-SkipBuild`,
-  `-KeepRepoSchemas`, `-DryRun`.
+- Finds Visual Paradigm from Windows' installed-programs list, then
+  `Program Files\Visual Paradigm*`; warns when the version isn't the
+  tested 18.1. A release install works even if VP isn't found (only
+  source builds and schema regeneration need its folder). Creates the
+  `plugins` folder if VP has run once but has no plugins yet.
+- Offers to connect Claude Code: `claude mcp add -s user ...` (skipped
+  when a `visual-paradigm` server already exists; the port comes from
+  `mcp.properties`) and copies the `vp-router` skill to
+  `~\.claude\skills`. `-ClaudeSetup Yes|No` answers without a prompt.
+- Options: `-VpHome`, `-PluginsDir`, `-SchemaVersion`, `-ClaudeSetup`,
+  `-SkipBuild`, `-KeepRepoSchemas`, `-DryRun`.
 
 ## Linux / macOS
 

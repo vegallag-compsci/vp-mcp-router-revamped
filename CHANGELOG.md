@@ -41,6 +41,15 @@
   requirement boxes; `show_element.container` frames a view without
   moving its shared model.
 
+- Easier install for new users: `install.cmd` (double-click; Windows
+  blocks scripts from downloaded zips otherwise) and
+  [docs/GETTING-STARTED.md](docs/GETTING-STARTED.md), both shipped in the
+  release zip.
+- The Windows installer finds Visual Paradigm itself (installed-programs
+  list, then `Program Files`), warns on versions other than 18.1, creates
+  a missing `plugins` folder, clears the downloaded-file mark on the
+  installed copy, and offers to connect Claude Code (MCP server + skill).
+
 ### Changed
 
 - `move_element` carries an actor's name along and redraws straight lines

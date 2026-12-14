@@ -45,20 +45,20 @@ See [CHANGELOG.md](CHANGELOG.md) for details.
 
 ## Install
 
+New to this? Follow **[docs/GETTING-STARTED.md](docs/GETTING-STARTED.md)**:
+download, install, connect Claude Code and check it works, in plain steps.
+
 ### Windows
 
 1. Download `vp-router-revamped-<version>.zip` from
    [Releases](https://github.com/vegallag-compsci/vp-mcp-router-revamped/releases)
-   and unzip it.
-2. Close Visual Paradigm, then in the unzipped folder:
-
-   ```powershell
-   .\install-windows.ps1
-   ```
+   and extract it.
+2. Close Visual Paradigm, then double-click **`install.cmd`** in the
+   extracted folder. It finds Visual Paradigm, installs the plugin, and
+   offers to connect Claude Code (MCP server + `vp-router` skill).
 
    (From a source checkout: `.\scripts\install-windows.ps1` builds with
-   Maven first. Pass `-VpHome` if VP isn't in
-   `C:\Program Files\Visual Paradigm 18.1`.)
+   Maven first.)
 
 ### Linux / macOS
 
