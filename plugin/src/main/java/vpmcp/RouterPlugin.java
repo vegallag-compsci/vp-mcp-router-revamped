@@ -11,6 +11,8 @@ import vpmcp.core.McpToolRegistry;
 import vpmcp.tools.ApplyBatchTool;
 import vpmcp.tools.CapabilitiesTool;
 import vpmcp.tools.ExportImageTool;
+import vpmcp.tools.GenerateDocTool;
+import vpmcp.tools.ListDocsTool;
 import vpmcp.tools.GetActiveDiagramTool;
 import vpmcp.tools.GetDiagramByUrlTool;
 import vpmcp.tools.GetSelectionTool;
@@ -92,7 +94,9 @@ public final class RouterPlugin implements VPPlugin {
                     .register(new GetSelectionTool())
                     .register(new LintDiagramTool(StyleProfile.load(pluginDir)))
                     .register(new PlanLayoutTool(StyleProfile.load(pluginDir)))
-                    .register(new RelationshipRulesTool());
+                    .register(new RelationshipRulesTool())
+                    .register(new ListDocsTool())
+                    .register(new GenerateDocTool());
             server = new McpServer(config.getBindAddress(), config.getPort(), registry,
                     new EdtToolInvoker(), VERSION, VpLog::error,
                     new FileResourceProvider(pluginDir, SCHEMA_VERSION, capabilities));

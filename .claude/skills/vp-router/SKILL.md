@@ -47,6 +47,23 @@ shapes and fields; this file is the workflow. It mirrors
   diagram. Re-exporting an unchanged diagram gives identical files, so
   `git diff` shows exactly what a batch changed.
 
+## Documents
+
+- `vp_list_docs` lists the project's Doc Composer documents.
+  `vp_generate_doc {doc}` regenerates one as Word; `vp_generate_doc
+  {format: word|pdf|html|site}` without `doc` makes a report of the whole
+  project. It never changes the model, so no preview or approval is
+  needed, but it refuses to replace existing output unless the user
+  agrees to `overwrite: true`. Report the `path`.
+- Prefer a Doc Composer document or `format: "site"` (every diagram, about
+  a minute). Project `word`/`pdf`/`html` quick reports are often just a
+  title page and contents; say so if the user picks one.
+- `running: true` means VP is still generating (normal for sites): call
+  again with `{check: <path>}` until `done: true`.
+- No Doc Composer document yet: the user builds one in VP (Tools > Doc.
+  Composer); the router cannot compose one. For a custom document, export
+  diagrams (`vp_export_image`) and model data and write it yourself.
+
 ## Writing: preview → approve → apply → read back
 
 1. Build the ops. Use **view ids** for `from`/`to`/`element`/`parent`, and

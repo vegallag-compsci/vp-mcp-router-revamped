@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- `vp_list_docs` and `vp_generate_doc`: generate a Doc Composer document
+  as Word, or the whole project as Word, PDF, HTML or a published web
+  site, with VP's own generators. Output defaults to
+  `<Documents>/VP Docs/<project>/`; existing output is never replaced
+  unless asked. Long jobs (a site takes about a minute) keep running
+  past the call; `{check: <path>}` reports on them (ADR-0044).
+
 ## 0.18.0
 
 ### Added

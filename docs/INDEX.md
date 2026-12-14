@@ -45,3 +45,4 @@
 | [0041](0041-fresh-view-names-and-paths.md) | Names on fresh views (rename round trip) and connect path guard | accepted |
 | [0042](0042-shape-labels.md) | Shape labels: unnamed control nodes, label placement, label_not_drawn | accepted |
 | [0043](0043-move-model.md) | move_model: re-filing elements and diagrams between packages | accepted |
+| [0044](0044-doc-generation.md) | Document generation: vp_list_docs, vp_generate_doc | accepted |

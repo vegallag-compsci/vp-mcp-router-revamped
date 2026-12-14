@@ -16,4 +16,14 @@ public interface McpTool {
      * @return the tool result, serialised into the response as JSON text.
      */
     JsonObject execute(JsonObject params) throws McpToolException;
+
+    /**
+     * Whether the invoker should run {@link #execute} on the Swing event dispatch thread.
+     * Tools that must wait for Visual Paradigm to finish background work (for example a
+     * document being written) return false and marshal their own Open API calls onto the
+     * EDT, so the wait never blocks Visual Paradigm's UI.
+     */
+    default boolean runsOnEdt() {
+        return true;
+    }
 }

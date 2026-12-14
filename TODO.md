@@ -17,6 +17,10 @@ against live VP before code (AGENTS.md).
 
 ## Modelling
 
+- Compose Doc Composer documents (`ReportDiagram` + `IRD*Template`
+  blocks) through a batch op; needs a probe of which template properties
+  the API can set (ADR-0044).
+
 - Text-to-diagram skill: requirements or PlantUML in, previewed batch out.
 - Use case specifications: write flows into VP's use case description
   (`IUseCase.getUseCaseDescription`) and export as a document.

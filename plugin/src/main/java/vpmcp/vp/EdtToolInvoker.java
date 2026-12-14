@@ -16,7 +16,7 @@ public final class EdtToolInvoker implements ToolInvoker {
 
     @Override
     public JsonObject invoke(McpTool tool, JsonObject arguments) throws Exception {
-        if (SwingUtilities.isEventDispatchThread()) {
+        if (SwingUtilities.isEventDispatchThread() || !tool.runsOnEdt()) {
             return tool.execute(arguments);
         }
 

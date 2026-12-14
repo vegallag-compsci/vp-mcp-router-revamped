@@ -35,6 +35,15 @@ rasterizer clips captions at shape bounds, vector markup keeps them.
 `vp_export_text` (plantuml/mermaid/json, `out_dir`, `all`) writes
 deterministic text for git diffs and reports.
 
+## Documents
+
+`vp_list_docs` lists Doc Composer documents; `vp_generate_doc {doc}`
+regenerates one as Word, and without `doc` it reports the whole project
+(`format` word, pdf, html or site). Read-only for the model; existing
+output is refused unless `overwrite: true`. Prefer a Doc Composer document
+or `site`; project word/pdf/html quick reports are often just a title page.
+`running: true` means VP is still generating: poll with `{check: <path>}`.
+
 ## Writes (tiers, not walls)
 
 Dry-run with `vp_preview_batch`, show the plan with undos, then
